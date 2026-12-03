@@ -91,9 +91,11 @@ payloads carry no tool call ID, so the hook derives one from the event timestamp
 | `postToolUseFailure` | `PostToolUseFailure` | Scans a failed tool's error text; it cannot be replaced, a finding adds a warning. |
 | `sessionEnd` | `SessionEnd` | Closes the broker and runtime session. |
 
-From Copilot 1.0.116, hooks from plugins (`--plugin-dir`, marketplace installs) run only in folders
-listed in `trustedFolders`; elsewhere Copilot skips them without a warning. The user-level hook file
-that `integration copilot install` writes (`~/.copilot/hooks/patronus-security.json`) is not gated.
+Copilot 1.0.116 to 1.0.118 run hooks from plugins (`--plugin-dir`, marketplace installs) only in
+folders listed in `trustedFolders` and skip them elsewhere without a warning. Copilot 1.0.119 runs
+plugin hooks in every folder again; only repository hooks stay gated by folder trust. The user-level
+hook file that `integration copilot install` writes (`~/.copilot/hooks/patronus-security.json`) is
+never gated.
 
 ### Runtime RPC methods
 

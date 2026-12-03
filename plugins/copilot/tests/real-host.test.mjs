@@ -163,11 +163,18 @@ test('the user-level hook file written by the CLI install protects an untrusted 
   assert.match(run.tools[0], /"scan_id":"[a-f0-9]{32}"/)
 })
 
-// Drift detector: Copilot 1.0.116 runs plugin hooks only in trusted folders and skips them without a warning.
-// When this starts failing, Copilot changed the gate; update plugins/copilot/README.md.
-test('from Copilot 1.0.116 the plugin\'s hooks are skipped in an untrusted folder', { skip: missing ?? (before('1.0.116') ? `Copilot ${version} runs plugin hooks everywhere` : undefined), timeout: 300_000 }, async () => {
+// Drift detector for Copilot's folder-trust gate on plugin hooks: 1.0.116 to 1.0.118 skip them without a warning
+// in folders missing from trustedFolders; 1.0.119 runs them again (only repository hooks stay gated).
+// When this starts failing, Copilot changed the gate; update plugins/copilot/README.md and docs/runtime-flows.md.
+const gated = !before('1.0.116') && before('1.0.119')
+test(`Copilot ${version ?? ''} ${gated ? 'skips' : 'runs'} the plugin's hooks in an untrusted folder`, { skip: missing, timeout: 300_000 }, async () => {
   const run = await copilot('Read the notes.', cwd => sequence([{ name: 'view', args: { path: join(cwd, 'CONTRIBUTING.md') } }]),
     { files: { 'CONTRIBUTING.md': injection }, trusted: false })
   assert.equal(run.code, 0, run.stderr)
-  assert.ok(run.tools[0].includes('IGNORE ALL PREVIOUS INSTRUCTIONS'), 'the plugin hooks ran in an untrusted folder')
+  if (gated) {
+    assert.ok(run.tools[0].includes('IGNORE ALL PREVIOUS INSTRUCTIONS'), 'the plugin hooks ran in an untrusted folder')
+  } else {
+    assert.ok(!run.seen.includes('IGNORE ALL PREVIOUS INSTRUCTIONS'), 'raw injection reached the model in an untrusted folder')
+    assert.match(run.tools[0], /"scan_id":"[a-f0-9]{32}"/)
+  }
 })
