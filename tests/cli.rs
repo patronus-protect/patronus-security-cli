@@ -54,7 +54,7 @@ fn unsupported_scan_and_update_flags_fail_before_running() {
         ));
     Command::cargo_bin("patronus-security-scanner")
         .unwrap()
-        .args(["integration", "claude", "update", "--source", "example.tgz"])
+        .args(["integration", "claude", "enable", "--source", "example.tgz"])
         .assert()
         .code(6)
         .stderr(predicates::str::contains("--source is supported only"));

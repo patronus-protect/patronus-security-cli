@@ -33,6 +33,12 @@ pub(super) fn execute(args: IntegrationArgs) -> Result<()> {
     match args.action {
         IntegrationAction::Update => {
             let enabled = configured_state().is_some_and(|state| state.1);
+            if let Some(source) = args.source.as_deref() {
+                let root = marketplace_root(Some(source), &cwd)?;
+                if replace_stale_marketplace(&binary, &root)? {
+                    require_success(&binary, &["plugin", "marketplace", "add", &root])?;
+                }
+            }
             // Local marketplaces already read from their source directory; Codex
             // rejects `marketplace upgrade` for them. Reinstall still refreshes
             // the cached plugin and activation renews changed hook hashes.
@@ -192,21 +198,9 @@ fn configured_state() -> Option<(bool, bool, bool)> {
 }
 
 fn install(binary: &Path, source: Option<&Path>, cwd: &Path) -> Result<()> {
-    let root = source
-        .map(Path::to_path_buf)
-        .or_else(|| discover_root(cwd, Path::new(".agents/plugins/marketplace.json")))
-        .ok_or_else(|| integration("Codex marketplace root not found; pass --source"))?;
-    if !root.join(".agents/plugins/marketplace.json").is_file() {
-        return Err(integration(format!(
-            "{} is not a Patronus marketplace root",
-            root.display()
-        )));
-    }
-    let root = root
-        .to_str()
-        .ok_or_else(|| integration("Codex marketplace path is not valid UTF-8"))?;
-    if replace_stale_marketplace(binary, root)? {
-        require_success(binary, &["plugin", "marketplace", "add", root])?;
+    let root = marketplace_root(source, cwd)?;
+    if replace_stale_marketplace(binary, &root)? {
+        require_success(binary, &["plugin", "marketplace", "add", &root])?;
     }
     require_success(binary, &["plugin", "add", SELECTOR])?;
     if let Err(error) = activate(binary, cwd) {
@@ -218,6 +212,22 @@ fn install(binary: &Path, source: Option<&Path>, cwd: &Path) -> Result<()> {
         };
     }
     Ok(())
+}
+
+fn marketplace_root(source: Option<&Path>, cwd: &Path) -> Result<String> {
+    let root = source
+        .map(Path::to_path_buf)
+        .or_else(|| discover_root(cwd, Path::new(".agents/plugins/marketplace.json")))
+        .ok_or_else(|| integration("Codex marketplace root not found; pass --source"))?;
+    if !root.join(".agents/plugins/marketplace.json").is_file() {
+        return Err(integration(format!(
+            "{} is not a Patronus marketplace root",
+            root.display()
+        )));
+    }
+    root.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| integration("Codex marketplace path is not valid UTF-8"))
 }
 
 fn replace_stale_marketplace(binary: &Path, root: &str) -> Result<bool> {
