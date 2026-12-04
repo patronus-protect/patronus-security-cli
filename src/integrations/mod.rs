@@ -15,26 +15,19 @@ use crate::cli::{
 use crate::error::{Result, ScannerError};
 
 pub fn execute(mut args: IntegrationArgs) -> Result<()> {
-    if args.source.is_none()
-        && (args.action == IntegrationAction::Install
-            || (matches!(
-                args.host,
-                IntegrationHost::Deepseek | IntegrationHost::Cursor
-            ) && args.action == IntegrationAction::Update))
-    {
-        args.source = Some(crate::releases::plugin_source(args.host.as_str())?);
-    }
-
-    if args.source.is_some()
-        && !matches!(args.action, IntegrationAction::Install)
-        && !(matches!(
-            args.host,
-            IntegrationHost::Deepseek | IntegrationHost::Cursor
-        ) && args.action == IntegrationAction::Update)
-    {
+    // Every host reads its plugin from a versioned release directory, so update
+    // must stage the current release; refreshing the old directory finds nothing new.
+    let stages_release = matches!(
+        args.action,
+        IntegrationAction::Install | IntegrationAction::Update
+    );
+    if args.source.is_some() && !stages_release {
         return Err(ScannerError::Integration(
-            "--source is supported only during install or DeepSeek and Cursor update".into(),
+            "--source is supported only during install or update".into(),
         ));
+    }
+    if args.source.is_none() && stages_release {
+        args.source = Some(crate::releases::plugin_source(args.host.as_str())?);
     }
     if args.profile.is_some() && args.host != IntegrationHost::Deepseek {
         return Err(ScannerError::Integration(

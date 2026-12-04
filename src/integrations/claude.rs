@@ -15,21 +15,15 @@ pub(super) fn execute(args: IntegrationArgs) -> Result<()> {
 
     match args.action {
         IntegrationAction::Update => {
+            // Re-adding the marketplace under the same name points the installed
+            // plugin at the new release; `plugin update` then picks up its version.
+            if args.source.is_some() {
+                add_marketplace(&claude, scope, args.source.as_deref())?;
+            }
             super::require_success(&claude, &["plugin", "update", "--scope", scope, SELECTOR])
         }
         IntegrationAction::Install => {
-            let source = marketplace_source(args.source.as_deref())?;
-            let source = source.to_str().ok_or_else(|| {
-                ScannerError::Integration(format!(
-                    "Claude marketplace path is not valid UTF-8: {}",
-                    source.display()
-                ))
-            })?;
-            invoke(
-                &claude,
-                &["plugin", "marketplace", "add", "--scope", scope, source],
-                Already::MarketplacePresent,
-            )?;
+            add_marketplace(&claude, scope, args.source.as_deref())?;
             invoke(
                 &claude,
                 &["plugin", "install", "--scope", scope, SELECTOR],
@@ -116,6 +110,21 @@ fn parse_status(stdout: &[u8], scope: &str) -> Option<(Option<bool>, Option<bool
         ),
         None => (Some(false), Some(false)),
     })
+}
+
+fn add_marketplace(claude: &Path, scope: &str, explicit: Option<&Path>) -> Result<()> {
+    let source = marketplace_source(explicit)?;
+    let source = source.to_str().ok_or_else(|| {
+        ScannerError::Integration(format!(
+            "Claude marketplace path is not valid UTF-8: {}",
+            source.display()
+        ))
+    })?;
+    invoke(
+        claude,
+        &["plugin", "marketplace", "add", "--scope", scope, source],
+        Already::MarketplacePresent,
+    )
 }
 
 fn marketplace_source(explicit: Option<&Path>) -> Result<PathBuf> {
@@ -264,6 +273,9 @@ mod tests {
         let marketplace = root.join("marketplace");
         fs::create_dir_all(marketplace.join(".claude-plugin")).unwrap();
         fs::write(marketplace.join(MARKETPLACE_MARKER), "{}").unwrap();
+        let release = root.join("release");
+        fs::create_dir_all(release.join(".claude-plugin")).unwrap();
+        fs::write(release.join(MARKETPLACE_MARKER), "{}").unwrap();
         let log = root.join("calls.log");
         let fake = root.join("claude");
         fs::write(
@@ -285,6 +297,12 @@ mod tests {
             false,
         ))
         .unwrap();
+        execute(args(
+            IntegrationAction::Update,
+            Some(release.clone()),
+            false,
+        ))
+        .unwrap();
         execute(args(IntegrationAction::Disable, None, false)).unwrap();
         execute(args(IntegrationAction::Enable, None, false)).unwrap();
         execute(args(IntegrationAction::Uninstall, None, true)).unwrap();
@@ -298,10 +316,13 @@ mod tests {
             "plugin marketplace add --scope project {}\n\
              plugin install --scope project {SELECTOR}\n\
              plugin enable --scope project {SELECTOR}\n\
+             plugin marketplace add --scope project {}\n\
+             plugin update --scope project {SELECTOR}\n\
              plugin disable --scope project {SELECTOR}\n\
              plugin enable --scope project {SELECTOR}\n\
              plugin uninstall --scope project -y --keep-data {SELECTOR}\n",
-            marketplace.display()
+            marketplace.display(),
+            release.display()
         );
         assert_eq!(calls, expected);
         fs::remove_dir_all(root).unwrap();

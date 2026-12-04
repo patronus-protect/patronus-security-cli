@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix `integration claude update` and `integration codex update` reporting success without updating: the `patronus-local` marketplace pointed at the versioned release directory of the original install, so the host never saw a newer plugin. Update now stages the verified latest release, like install, and points the marketplace at it before updating the plugin. `--source` is accepted for update on every host.
+
 ## 0.1.8 - 2026-11-25
 
 - Scan with **Ark Core 0.1.18** (`patronus-ark-core`, MIT OR Apache-2.0) instead of the full Ark gateway. The CLI no longer depends on the GPL `patronus-ark` crate, its queue or its L2/threat models.
